@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#101820" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="EZChord" />
+  <title>EZChord V1</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="assets/icons/icon-192.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <header class="topbar">
+      <button id="drawerBtn" class="icon-btn" aria-label="เปิดการค้นหา">☰</button>
+      <div class="brand-wrap">
+        <div class="brand">EZChord</div>
+        <div id="songSubtitle" class="subtitle">คลังคอร์ดออฟไลน์</div>
+      </div>
+      <button id="addBtn" class="icon-btn accent" aria-label="เพิ่มเพลง">＋</button>
+    </header>
+
+    <main class="viewer-area">
+      <div id="emptyState" class="empty-state">
+        <div class="logo-mark">E♬</div>
+        <h1>EZChord V1</h1>
+        <p>เพิ่มรูปคอร์ดเพลง แล้วค้นหาด้วยชื่อ ศิลปิน คีย์ นักร้อง หรือแท็ก</p>
+        <button id="emptyAddBtn" class="primary-btn">เพิ่มเพลงแรก</button>
+      </div>
+
+      <div id="viewer" class="viewer hidden">
+        <div id="imageStage" class="image-stage">
+          <img id="chordImage" alt="รูปคอร์ดเพลง" draggable="false" />
+        </div>
+        <div class="viewer-tools">
+          <button id="zoomOutBtn" class="mini-btn">−</button>
+          <button id="zoomResetBtn" class="mini-btn">100%</button>
+          <button id="zoomInBtn" class="mini-btn">＋</button>
+          <button id="editSongBtn" class="mini-btn">แก้ไข</button>
+        </div>
+      </div>
+    </main>
+
+    <section class="next-strip" aria-label="เพลงถัดไปที่แนะนำ">
+      <div class="next-title-row">
+        <strong>เพลงถัดไป</strong>
+        <span id="memoryHint">เรียงจากเพลงที่เคยเล่นต่อกันก่อน</span>
+      </div>
+      <div id="nextSongs" class="horizontal-list">
+        <span class="muted-chip">ยังไม่มีข้อมูล</span>
+      </div>
+    </section>
+  </div>
+
+  <aside id="drawer" class="drawer" aria-hidden="true">
+    <div class="drawer-head">
+      <div>
+        <h2>ค้นหาเพลง</h2>
+        <p>พิมพ์หลายคำ เช่น เพลงรัก เพลงช้า cocktail</p>
+      </div>
+      <button id="closeDrawerBtn" class="icon-btn">✕</button>
+    </div>
+
+    <div class="search-box-wrap">
+      <input id="searchInput" class="search-input" type="search" placeholder="ชื่อเพลง / ศิลปิน / คีย์ / #แท็ก" autocomplete="off" />
+      <button id="clearSearchBtn" class="clear-btn">ล้าง</button>
+    </div>
+    <div id="parsedTerms" class="parsed-terms"></div>
+
+    <div class="drawer-actions">
+      <button id="libraryBtn" class="secondary-btn">เพลงทั้งหมด</button>
+      <button id="performanceBtn" class="secondary-btn active">● โหมดเล่นสด</button>
+    </div>
+
+    <div id="searchResults" class="search-results"></div>
+
+    <div class="drawer-footer">
+      <button id="exportBtn" class="secondary-btn">ส่งออกคลัง</button>
+      <label class="secondary-btn file-label">นำเข้าคลัง<input id="importInput" type="file" accept=".ezchord,application/json" hidden /></label>
+      <button id="folderBtn" class="secondary-btn">สร้าง/เลือกโฟลเดอร์</button>
+    </div>
+  </aside>
+  <div id="backdrop" class="backdrop hidden"></div>
+
+  <dialog id="songDialog" class="song-dialog">
+    <form id="songForm" method="dialog">
+      <div class="dialog-head">
+        <h2 id="dialogTitle">เพิ่มเพลง</h2>
+        <button type="button" id="closeDialogBtn" class="icon-btn">✕</button>
+      </div>
+
+      <label class="image-picker">
+        <img id="previewImage" class="preview-image hidden" alt="ตัวอย่างรูปคอร์ด" />
+        <div id="imagePlaceholder" class="image-placeholder">แตะเพื่อเลือกรูปคอร์ด<br><small>JPG / PNG / HEIC*</small></div>
+        <input id="imageInput" type="file" accept="image/*" hidden />
+      </label>
+
+      <div class="form-grid">
+        <label>ชื่อเพลง*<input id="titleInput" required /></label>
+        <label>ศิลปิน<input id="artistInput" /></label>
+        <label>คีย์<input id="keyInput" placeholder="เช่น F, Dm" /></label>
+        <label>นักร้อง<input id="singerInput" /></label>
+      </div>
+      <label>แท็ก<input id="tagsInput" placeholder="เพลงรัก เพลงช้า cocktail คีย์F" /></label>
+      <label>หมายเหตุ<textarea id="notesInput" rows="3" placeholder="เช่น Capo 2, ตัด Verse 2"></textarea></label>
+
+      <div class="dialog-actions">
+        <button type="button" id="deleteSongBtn" class="danger-btn hidden">ลบเพลง</button>
+        <span class="dialog-spacer"></span>
+        <button type="button" id="cancelBtn" class="secondary-btn">ยกเลิก</button>
+        <button type="submit" class="primary-btn">บันทึก</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="app.js"></script>
+</body>
+</html>
