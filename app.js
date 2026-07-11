@@ -26,7 +26,7 @@
     imageInput: $('imageInput'), previewImage: $('previewImage'), imagePlaceholder: $('imagePlaceholder'),
     titleInput: $('titleInput'), artistInput: $('artistInput'), keyInput: $('keyInput'), singerInput: $('singerInput'), tagsInput: $('tagsInput'), notesInput: $('notesInput'),
     emptyState: $('emptyState'), viewer: $('viewer'), chordImage: $('chordImage'), imageStage: $('imageStage'), songSubtitle: $('songSubtitle'),
-    zoomOutBtn: $('zoomOutBtn'), zoomResetBtn: $('zoomResetBtn'), zoomInBtn: $('zoomInBtn'), editSongBtn: $('editSongBtn'),
+    editSongBtn: $('editSongBtn'), gestureHint: $('gestureHint'),
     nextSongs: $('nextSongs'), searchInput: $('searchInput'), clearSearchBtn: $('clearSearchBtn'), parsedTerms: $('parsedTerms'), searchResults: $('searchResults'),
     libraryBtn: $('libraryBtn'), performanceBtn: $('performanceBtn'), exportBtn: $('exportBtn'), importInput: $('importInput'), folderBtn: $('folderBtn'), toast: $('toast')
   };
@@ -145,13 +145,115 @@
     }
     els.emptyState.classList.add('hidden'); els.viewer.classList.remove('hidden');
     els.chordImage.src = song.imageData; els.songSubtitle.textContent = [song.title, song.artist, song.key && `คีย์ ${song.key}`].filter(Boolean).join(' • ');
-    setZoom(1);
+    setZoom(1, false);
+    requestAnimationFrame(() => { els.imageStage.scrollTop = 0; els.imageStage.scrollLeft = 0; });
   }
 
-  function setZoom(z) {
-    state.zoom = Math.max(.6, Math.min(2.5, z));
-    els.chordImage.style.width = `${state.zoom*100}%`;
-    els.zoomResetBtn.textContent = `${Math.round(state.zoom*100)}%`;
+  function setZoom(z, preserveFocus = true, focusX = null, focusY = null) {
+    const stage = els.imageStage;
+    const oldZoom = state.zoom || 1;
+    const nextZoom = Math.max(1, Math.min(4, z));
+    if (Math.abs(nextZoom - oldZoom) < 0.001) return;
+
+    const rect = stage.getBoundingClientRect();
+    const localX = focusX == null ? rect.width / 2 : focusX - rect.left;
+    const localY = focusY == null ? rect.height / 2 : focusY - rect.top;
+    const contentX = stage.scrollLeft + localX;
+    const contentY = stage.scrollTop + localY;
+    const ratio = nextZoom / oldZoom;
+
+    state.zoom = nextZoom;
+    els.chordImage.style.width = `${nextZoom * 100}%`;
+
+    requestAnimationFrame(() => {
+      if (preserveFocus) {
+        stage.scrollLeft = Math.max(0, contentX * ratio - localX);
+        stage.scrollTop = Math.max(0, contentY * ratio - localY);
+      } else {
+        stage.scrollLeft = 0;
+        stage.scrollTop = 0;
+      }
+    });
+  }
+
+  function bindImageGestures() {
+    const stage = els.imageStage;
+    let mode = 'none';
+    let lastX = 0, lastY = 0;
+    let pinchStartDistance = 0;
+    let pinchStartZoom = 1;
+    let lastTapAt = 0;
+
+    const distance = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    const midpoint = (a, b) => ({ x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 });
+    const fadeHint = () => {
+      if (!els.gestureHint) return;
+      clearTimeout(fadeHint.t);
+      fadeHint.t = setTimeout(() => els.gestureHint.classList.add('fade'), 1800);
+    };
+
+    stage.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 2) {
+        e.preventDefault();
+        mode = 'pinch';
+        pinchStartDistance = distance(e.touches[0], e.touches[1]);
+        pinchStartZoom = state.zoom;
+        stage.classList.add('dragging');
+        fadeHint();
+        return;
+      }
+      if (e.touches.length === 1) {
+        e.preventDefault();
+        mode = 'pan';
+        lastX = e.touches[0].clientX;
+        lastY = e.touches[0].clientY;
+        stage.classList.add('dragging');
+      }
+    }, { passive: false });
+
+    stage.addEventListener('touchmove', (e) => {
+      if (mode === 'pinch' && e.touches.length === 2) {
+        e.preventDefault();
+        const scale = distance(e.touches[0], e.touches[1]) / Math.max(1, pinchStartDistance);
+        const mid = midpoint(e.touches[0], e.touches[1]);
+        setZoom(pinchStartZoom * scale, true, mid.x, mid.y);
+        return;
+      }
+      if (mode === 'pan' && e.touches.length === 1) {
+        e.preventDefault();
+        const x = e.touches[0].clientX;
+        const y = e.touches[0].clientY;
+        stage.scrollLeft -= x - lastX;
+        stage.scrollTop -= y - lastY;
+        lastX = x; lastY = y;
+      }
+    }, { passive: false });
+
+    stage.addEventListener('touchend', (e) => {
+      if (e.touches.length === 0) {
+        mode = 'none';
+        stage.classList.remove('dragging');
+      } else if (e.touches.length === 1) {
+        mode = 'pan';
+        lastX = e.touches[0].clientX;
+        lastY = e.touches[0].clientY;
+      }
+    }, { passive: false });
+
+    stage.addEventListener('touchcancel', () => { mode = 'none'; stage.classList.remove('dragging'); });
+
+    stage.addEventListener('click', () => {
+      const now = Date.now();
+      if (now - lastTapAt < 320) setZoom(1, false);
+      lastTapAt = now;
+    });
+
+    stage.addEventListener('wheel', (e) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+      setZoom(state.zoom * (e.deltaY < 0 ? 1.1 : 0.9), true, e.clientX, e.clientY);
+      fadeHint();
+    }, { passive: false });
   }
 
   async function renderNextSongs() {
@@ -255,7 +357,6 @@
     els.addBtn.onclick=()=>openSongDialog(); els.emptyAddBtn.onclick=()=>openSongDialog();
     els.closeDialogBtn.onclick=closeSongDialog; els.cancelBtn.onclick=closeSongDialog; els.songForm.onsubmit=saveSong; els.deleteSongBtn.onclick=deleteSong;
     els.imageInput.onchange=async()=>{ const f=els.imageInput.files?.[0]; if(!f)return; state.pendingImageData=await fileToDataURL(f); els.previewImage.src=state.pendingImageData; els.previewImage.classList.remove('hidden'); els.imagePlaceholder.classList.add('hidden'); };
-    els.zoomOutBtn.onclick=()=>setZoom(state.zoom-.1); els.zoomInBtn.onclick=()=>setZoom(state.zoom+.1); els.zoomResetBtn.onclick=()=>setZoom(1);
     els.editSongBtn.onclick=()=>{const s=state.songs.find(x=>x.id===state.currentSongId); if(s)openSongDialog(s);};
     els.searchInput.oninput=()=>renderSearch(); els.clearSearchBtn.onclick=()=>{els.searchInput.value='';renderSearch();}; els.libraryBtn.onclick=()=>{els.searchInput.value='';renderSearch(true);};
     els.performanceBtn.onclick=()=>{state.performanceMode=!state.performanceMode; els.performanceBtn.classList.toggle('active',state.performanceMode); els.performanceBtn.textContent=state.performanceMode?'● โหมดเล่นสด':'○ โหมดดูเพลง'; toast(state.performanceMode?'เริ่มบันทึกลำดับเพลง':'หยุดบันทึกลำดับเพลง');};
@@ -265,7 +366,7 @@
   }
 
   async function init() {
-    state.db=await openDB(); bindEvents(); await seedDemoIfEmpty(); await reloadSongs();
+    state.db=await openDB(); bindEvents(); bindImageGestures(); await seedDemoIfEmpty(); await reloadSongs();
     if (state.songs.length) await selectSong(state.songs[0].id,false); else renderCurrent();
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('service-worker.js').catch(console.warn);
   }
